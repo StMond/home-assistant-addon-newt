@@ -1,5 +1,8 @@
 # Changelog
 
+## 🔹 Version 0.24.3 - (14.12.2026)
+- Updated pangolin-cli version to 0.24.3
+
 ## 🔹 Version 0.24.2 - (10.12.2026)
 - Updated pangolin-cli version to 0.24.2
 
