@@ -1,29 +1,11 @@
-# Use the official Home Assistant add-on base image
-FROM ghcr.io/hassio-addons/base:21.1.1
-
-# Define the Pangolin version (used everywhere below)
-ARG PANGOLIN_VERSION=0.24.3
-ENV PANGOLIN_VERSION=${PANGOLIN_VERSION}
-
-# Install dependencies
+FROM ghcr.io/hassio-addons/base:22.0.0
+ARG PANGOLIN_VERSION=0.25.0
 RUN apk add --no-cache bash curl jq
-
-# Detect system architecture and download the correct Pangolin binary
-RUN ARCH=$(uname -m) && \
-    if [ "$ARCH" = "x86_64" ]; then \
-        curl -fsSL -o /usr/bin/pangolin https://github.com/fosrl/cli/releases/download/${PANGOLIN_VERSION}/pangolin-cli_linux_amd64; \
-    elif [ "$ARCH" = "aarch64" ]; then \
-        curl -fsSL -o /usr/bin/pangolin https://github.com/fosrl/cli/releases/download/${PANGOLIN_VERSION}/pangolin-cli_linux_arm64; \
-    elif [ "$ARCH" = "riscv64" ]; then \
-        curl -fsSL -o /usr/bin/pangolin https://github.com/fosrl/cli/releases/download/${PANGOLIN_VERSION}/pangolin-cli_linux_riscv64; \
-    else \
-        echo "❌ ERROR: Unsupported architecture: $ARCH"; exit 1; \
-    fi && \
-    chmod +x /usr/bin/pangolin
-
-# Copy the script into the container
+RUN set -eu; \
+    case "$(uname -m)" in x86_64) arch=amd64 ;; aarch64) arch=arm64 ;; *) exit 1 ;; esac; \
+    curl -fsSL --retry 3 -o /usr/bin/pangolin "https://github.com/fosrl/cli/releases/download/${PANGOLIN_VERSION}/pangolin-cli_linux_${arch}"; \
+    chmod 755 /usr/bin/pangolin; \
+    /usr/bin/pangolin version
 COPY run.sh /run.sh
-RUN chmod +x /run.sh
-
-# Run the script as the main process
-ENTRYPOINT [ "/run.sh" ]
+COPY rootfs /
+RUN chmod 755 /run.sh /etc/s6-overlay/s6-rc.d/pangolin/run

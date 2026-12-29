@@ -1,37 +1,26 @@
-name: "Newt Add-on"
-version: "0.24.3"
-slug: "newt"
-description: "Runs Newt (pangolin-cli site) inside Home Assistant OS"
-icon: "icon.png"
+name: Newt Add-on
+version: 0.25.0-2
+slug: newt
+description: Pangolin Newt site connector
 arch:
   - amd64
   - aarch64
 startup: system
 boot: auto
+init: false
 host_network: true
 privileged:
-  - SYS_ADMIN
   - NET_ADMIN
-  - NET_RAW
-  - DAC_READ_SEARCH
 devices:
   - /dev/net/tun
 options:
-  PANGOLIN_ENDPOINT: "https://example.com"
-  NEWT_ID: "your_newt_id"
-  NEWT_SECRET: "your_newt_secret"
+  PANGOLIN_ENDPOINT: https://example.com
+  NEWT_ID: your_newt_id
+  NEWT_SECRET: your_newt_secret
   custom_env_vars: []
 schema:
-  PANGOLIN_ENDPOINT: "str"
-  NEWT_ID: "str"
-  NEWT_SECRET: "str"
+  PANGOLIN_ENDPOINT: str
+  NEWT_ID: str
+  NEWT_SECRET: password
   custom_env_vars:
-    - "match(^[A-Z_][A-Z0-9_]*=.+$)"
-map:
-  - config:rw
-hassio_api: true
-homeassistant_api: true
-auth_api: true
-hassio_role: "admin"
-# Reference the changelog
-changelog: "https://raw.githubusercontent.com/StMond/home-assistant-newt-addon/main/CHANGELOG.md"
+    - 'match(^[A-Z_][A-Z0-9_]*=.+$)'

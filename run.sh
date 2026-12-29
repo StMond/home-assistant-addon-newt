@@ -1,54 +1,56 @@
 #!/usr/bin/env bash
-set -e
-
-echo "🔹 Starting Newt inside Home Assistant OS..."
-
-CONFIG_PATH="/data/options.json"
-
-if [[ ! -f "$CONFIG_PATH" ]]; then
-    echo "❌ ERROR: Configuration file not found at $CONFIG_PATH!"
-    exit 1
+set -Eeuo pipefail
+CONFIG_PATH=${CONFIG_PATH:-/data/options.json}
+CHILD_PID=''
+STOPPING=0
+log() { printf '[newt] %s\n' "$*"; }
+err() { printf '[newt] ERROR: %s\n' "$*" >&2; }
+shutdown() {
+  (( STOPPING == 0 )) || return 0
+  STOPPING=1
+  if [[ -n "$CHILD_PID" ]]; then kill -TERM "$CHILD_PID" 2>/dev/null || true; fi
+}
+trap shutdown TERM INT
+[[ -r "$CONFIG_PATH" ]] || { err 'Missing options.json'; exit 1; }
+if ! jq -e 'type=="object" and (.PANGOLIN_ENDPOINT|type=="string" and length>0) and (.NEWT_ID|type=="string" and length>0) and (.NEWT_SECRET|type=="string" and length>0) and ((.custom_env_vars//[])|type=="array" and all(.[];type=="string" and test("^[A-Z_][A-Z0-9_]*=.+$")))' "$CONFIG_PATH" >/dev/null 2>&1; then
+  err 'Invalid configuration'; exit 1
 fi
-
-PANGOLIN_ENDPOINT=$(jq -r '.PANGOLIN_ENDPOINT' "$CONFIG_PATH")
-SITE_ID=$(jq -r '.NEWT_ID' "$CONFIG_PATH")
-SITE_SECRET=$(jq -r '.NEWT_SECRET' "$CONFIG_PATH")
-
-# Read custom environment variables
-CUSTOM_ENV_VARS=$(jq -r '.custom_env_vars // [] | .[]' "$CONFIG_PATH")
-
-if [[ -z "$PANGOLIN_ENDPOINT" || -z "$SITE_ID" || -z "$SITE_SECRET" || "$PANGOLIN_ENDPOINT" == "null" ]]; then
-    echo "❌ ERROR: Missing required configuration values!"
-    exit 1
-fi
-
-echo "✅ Configuration Loaded:"
-echo "  PANGOLIN_ENDPOINT=$PANGOLIN_ENDPOINT"
-echo "  SITE_ID=$SITE_ID"
-echo "  SITE_SECRET=${SITE_SECRET:0:4}*****${SITE_SECRET: -4}"
-
-# Process and display custom environment variables
-EXTRA_ENV=""
-if [[ -n "$CUSTOM_ENV_VARS" ]]; then
-    echo "✅ Custom Environment Variables:"
-    while IFS= read -r env_var; do
-        if [[ -n "$env_var" ]]; then
-            echo "  $env_var"
-            # Export the variable for the newt process
-            export "$env_var"
-            # Also add to the command line (for explicit passing)
-            var_name="${env_var%%=*}"
-            EXTRA_ENV="$EXTRA_ENV $var_name=\"${!var_name}\""
-        fi
-    done <<< "$CUSTOM_ENV_VARS"
-fi
-
-# 🔁 Auto-reconnect loop
-while true; do
-    echo "🔹 Starting Pangolin-cli..."
-    # Custom variables are already exported above
-    /usr/bin/pangolin up site --endpoint "$PANGOLIN_ENDPOINT" --id "$SITE_ID" --secret "$SITE_SECRET" --interface newt --interface-main newt
-
-    echo "⚠️ Pangolin-cli stopped! Waiting 5 second before reconnecting..."
-    sleep 5
+endpoint=$(jq -r '.PANGOLIN_ENDPOINT' "$CONFIG_PATH")
+id=$(jq -r '.NEWT_ID' "$CONFIG_PATH")
+secret=$(jq -r '.NEWT_SECRET' "$CONFIG_PATH")
+[[ "$endpoint" != 'https://example.com' && "$id" != 'your_newt_id' && "$secret" != 'your_newt_secret' ]] || { err 'Placeholder credentials'; exit 1; }
+[[ "$endpoint" =~ ^https?://[^/@[:space:]?#]+(:[0-9]+)?(/[^[:space:]?#]*)?$ ]] || { err 'Invalid endpoint'; exit 1; }
+for val in "$id" "$secret"; do [[ "$val" != *[$'\r\n\t']* ]] || { err 'Invalid credentials'; exit 1; }; done
+# Validate variable names before exporting. Never evaluate values as shell code.
+declare -A seen=()
+while IFS= read -r entry || [[ -n "$entry" ]]; do
+  [[ -n "$entry" ]] || continue
+  name=${entry%%=*}
+  case "$name" in PATH|IFS|HOME|ENV|BASH_ENV|SHELLOPTS|BASHOPTS|LD_*|S6_*|SUPERVISOR_*|PANGOLIN_*|NEWT_*) err "Reserved environment variable: $name"; exit 1;; esac
+  if [[ -v seen[$name] ]]; then err "Duplicate environment variable: $name"; exit 1; fi
+  seen[$name]=1
+  export "$entry"
+done < <(jq -r '.custom_env_vars // [] | .[]' "$CONFIG_PATH")
+log 'Starting Pangolin site connector; process supervision only.'
+retry=5
+while (( STOPPING == 0 )); do
+  started=$SECONDS
+  /usr/bin/pangolin up site --endpoint "$endpoint" --id "$id" --secret "$secret" --interface newt --interface-main newt &
+  CHILD_PID=$!
+  # wait is interruptible by SIGTERM; trap forwards termination to Pangolin.
+  status=0
+  if wait "$CHILD_PID"; then status=0; else status=$?; fi
+  if (( STOPPING == 1 )); then
+    wait "$CHILD_PID" 2>/dev/null || true
+    CHILD_PID=''
+    break
+  fi
+  CHILD_PID=''
+  elapsed=$((SECONDS-started))
+  if (( elapsed >= 300 )); then retry=5; fi
+  log "Pangolin exited (status $status, uptime ${elapsed}s); restarting in ${retry}s."
+  sleep "$retry" & wait $! || true
+  (( STOPPING == 0 )) || break
+  retry=$((retry*2)); (( retry<=60 )) || retry=60
 done
+log 'Stopped.'

@@ -1,4 +1,7 @@
-# Changelog
+## 0.25.0-2
+- Remove TCP probe and network-interface checks, including all health_* options.
+- Retain S6-managed process supervision, automatic restart and bounded exponential backoff.
+- Keep Pangolin CLI target version 0.25.0 and minimal explicit NET_ADMIN capability.
 
 ## 🔹 Version 0.24.3 - (14.12.2026)
 - Updated pangolin-cli version to 0.24.3
