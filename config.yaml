@@ -1,20 +1,20 @@
 name: Newt Add-on
-version: 0.25.0-2
+version: 0.25.0-4
 slug: newt
-description: Pangolin Newt site connector
+description: Pangolin CLI site connector
 arch:
-  - amd64
-  - aarch64
+- amd64
+- aarch64
 startup: system
 boot: auto
 init: false
 host_network: true
 privileged:
-  - NET_ADMIN
+- NET_ADMIN
 devices:
-  - /dev/net/tun
+- /dev/net/tun
 options:
-  PANGOLIN_ENDPOINT: https://example.com
+  PANGOLIN_ENDPOINT: https://pangolin.example.com
   NEWT_ID: your_newt_id
   NEWT_SECRET: your_newt_secret
   custom_env_vars: []
@@ -23,4 +23,4 @@ schema:
   NEWT_ID: str
   NEWT_SECRET: password
   custom_env_vars:
-    - 'match(^[A-Z_][A-Z0-9_]*=.+$)'
+  - match(^[A-Z_][A-Z0-9_]*=.+$)

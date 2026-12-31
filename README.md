@@ -1,19 +1,15 @@
-# Newt Add-on 0.25.0-2
+# Newt Add-on 0.25.0-4
 
-Home Assistant OS Pangolin CLI site connector. Keeps the existing `newt` slug and configuration keys.
-
-## Process supervision only
-
-- S6 runs `/run.sh`, which starts the Pangolin CLI as a foreground child and waits for it to exit.
-- If the process exits, the wrapper restarts it with a 5, 10, 20, 40, 60 second backoff (maximum 60 seconds).
-- After 300 seconds of uptime, the backoff resets to 5 seconds.
-- On app shutdown, SIGTERM is forwarded to the child and the wrapper does not restart it.
-- No interface, TCP, WebSocket, WireGuard or metrics health checks are performed. A running but disconnected/hung Pangolin process will not be restarted by the wrapper.
-
-## Compatibility
-
-Pangolin CLI requested version 0.25.0; existing `PANGOLIN_ENDPOINT`, `NEWT_ID`, `NEWT_SECRET`, and `custom_env_vars` retained. Explicit capability `NET_ADMIN` and `/dev/net/tun` retained. Credentials are passed as command-line arguments and can be exposed to privileged process inspection.
+Separate Home Assistant app branch. Pangolin CLI 0.25.0 is copied from the official `ghcr.io/fosrl/cli` image pinned to `sha256:8da0af310c59cae3d0d21fc2727e62c431ec30b75a0ae1ef68e7576fe587c562`. The original Home Assistant S6 runtime, configuration option names, TUN, host networking, NET_ADMIN and process-only supervision are retained.
 
 ## Upgrade
+Replace the contents of the existing `newt` app directory with this archive's `newt/` contents. Keep any existing `icon.png` and `logo.png` from your repository. Ensure `rootfs/` is present in the Docker build context. Rebuild the app.
 
-Replace files in your existing `newt` add-on directory, retaining any external icon/logo. Rebuild the add-on and confirm that the site connects. Availability and runtime compatibility of the 0.25.0 upstream release have not been independently verified here.
+## Health and restart
+Only the child process exit is monitored. Backoff is 5, 10, 20, 40, 60 seconds, resetting after 300 seconds of uptime. No TCP, interface, WebSocket, WireGuard or metrics checks.
+
+## Validation limits
+Syntax, YAML and ZIP structure can be checked offline. The official image's internal binary path is located dynamically during the Docker build. Image architecture compatibility, runtime libraries and live connection must be tested on Home Assistant OS. The CLI receives the secret as a command-line argument, visible to sufficiently privileged local processes.
+
+## Configuration
+All app options, including custom_env_vars, are read with `bashio::config` through the Supervisor own-app options endpoint. S6 launches the wrapper with `with-contenv` so the Supervisor token is available. No direct jq/options.json parsing is used in run.sh.
